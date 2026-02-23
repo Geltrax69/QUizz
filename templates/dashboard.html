@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard</title>
+  <style>
+    :root { --bg:#e8e2d4; --panel:#efe8d9; --ink:#171717; --line:#202020; --accent:#ef5b63; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Space Grotesk","Trebuchet MS",sans-serif; color:var(--ink); background:radial-gradient(circle at 20% 20%, #f1ebde 0%, var(--bg) 48%, #ddd4c2 100%); padding:26px; }
+    .shell { width:min(1050px,100%); margin:0 auto; border:2px solid var(--line); background:var(--panel); box-shadow:6px 6px 0 #00000020; }
+    .top { border-bottom:2px solid var(--line); padding:12px 18px; display:flex; justify-content:space-between; align-items:center; }
+    .brand { font-size:28px; font-weight:800; }
+    .top a { text-decoration:none; color:var(--ink); border:2px solid var(--line); padding:8px 12px; background:#f6f0e4; font-weight:700; }
+    .content { padding:16px; }
+    .panel { border:2px solid var(--line); background:#f6f0e4; padding:14px; margin-bottom:14px; }
+    .profile-wrap { display:flex; align-items:center; gap:14px; }
+    .avatar { width:72px; height:72px; border-radius:50%; object-fit:cover; border:2px solid var(--line); background:#f2f2f2; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    .btn { border:2px solid var(--line); padding:10px 14px; background:var(--accent); color:#fff; text-decoration:none; font-weight:700; cursor:pointer; }
+    .btn.alt { background:#f6f0e4; color:var(--ink); }
+    ul { margin:8px 0 0; padding-left:18px; }
+    li { margin:6px 0; }
+    .muted { font-size:13px; color:#555; }
+    input[type=file] { border:2px solid var(--line); padding:8px; background:#fff; }
+    .item-card { list-style:none; border:2px solid var(--line); background:#fff; padding:10px; margin:10px 0; }
+    .item-row { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+    .status-tag { border:2px solid var(--line); padding:3px 8px; font-size:12px; font-weight:700; background:#f6f0e4; }
+    .status-tag.active { background:#d8efdf; border-color:#2f9455; color:#185734; }
+    .status-tag.finished { background:#f7dddd; border-color:#bd4f4f; color:#7a2323; }
+    .inline-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .tiny-btn { border:2px solid var(--line); background:#f6f0e4; padding:6px 10px; font-weight:700; cursor:pointer; text-decoration:none; color:var(--ink); }
+    .tiny-btn.stop { background:#ef5b63; color:#fff; }
+    .tiny-btn[disabled] { opacity:0.55; cursor:not-allowed; }
+    .clickable { cursor:pointer; }
+    .stat-line { font-size:14px; color:#333; margin-top:5px; }
+    .modal { position:fixed; inset:0; background:#00000050; display:none; align-items:center; justify-content:center; padding:20px; z-index:60; }
+    .modal.open { display:flex; }
+    .modal-card { width:min(520px,100%); border:2px solid var(--line); background:#f8f3e8; box-shadow:8px 8px 0 #00000020; padding:16px; }
+    .modal-card h3 { margin:0 0 8px; }
+    .modal-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .metric { border:2px solid var(--line); background:#fff; padding:8px; font-weight:700; }
+    .modal-close { margin-top:12px; }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="top">
+      <div class="brand">QUizz</div>
+      <button id="logout-top-btn" class="btn alt" type="button">Logout</button>
+    </div>
+
+    <div class="content">
+      <section class="panel">
+        <div class="profile-wrap">
+          <img id="avatar" class="avatar" alt="Profile Photo" src="" />
+          <div>
+            <h2 id="username" style="margin:0 0 4px;">Loading user...</h2>
+            <div class="muted">Your dashboard and recent quiz activity</div>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn" href="/host-quiz/">Host a Quiz</a>
+          <a class="btn alt" href="/join-quiz/">Join a Quiz</a>
+          <input id="profile-photo-input" type="file" accept="image/*" />
+          <button class="btn" id="upload-photo-btn" type="button">Upload Profile Photo</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3 style="margin:0;">Recent Hosted Quizzes</h3>
+        <ul id="recent-hosted" style="padding-left:0;"><li class="muted">Loading...</li></ul>
+      </section>
+
+      <section class="panel">
+        <h3 style="margin:0;">Recent Joined Quizzes</h3>
+        <ul id="recent-joined" style="padding-left:0;"><li class="muted">Loading...</li></ul>
+      </section>
+    </div>
+  </main>
+  <section class="modal" id="joined-modal" aria-hidden="true">
+    <div class="modal-card">
+      <h3 id="joined-title">Quiz Attempt</h3>
+      <div class="muted" id="joined-subtitle"></div>
+      <div class="modal-grid">
+        <div class="metric" id="joined-score"></div>
+        <div class="metric" id="joined-percentage"></div>
+        <div class="metric" id="joined-attempts"></div>
+        <div class="metric" id="joined-correct"></div>
+        <div class="metric" id="joined-wrong"></div>
+      </div>
+      <button class="btn alt modal-close" id="joined-close-btn" type="button">Close</button>
+    </div>
+  </section>
+
+  <script>
+    let token = localStorage.getItem('auth_token');
+    const fallbackAvatar = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="100%" height="100%" fill="%23e5e5e5"/><text x="50%" y="54%" text-anchor="middle" font-size="12" fill="%23666" font-family="Arial">No Photo</text></svg>';
+
+    function formatMumbaiTime(isoValue) {
+      if (!isoValue) return '-';
+      const date = new Date(isoValue);
+      if (Number.isNaN(date.getTime())) return isoValue;
+      return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true,
+      }).format(date);
+    }
+
+    async function ensureToken() {
+      if (token) return token;
+      const res = await fetch('/api/auth/session-token/');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) {
+        token = data.token;
+        localStorage.setItem('auth_token', token);
+        return token;
+      }
+      window.location.href = '/login/';
+      return null;
+    }
+
+    async function guardAuthOnRestore() {
+      const t = await ensureToken();
+      if (!t) {
+        window.location.href = '/login/';
+      }
+    }
+
+    async function finishHostedQuiz(code) {
+      const t = await ensureToken();
+      if (!t || !code) return;
+      const res = await fetch(`/api/quizzes/finish/${code}/`, {
+        method: 'POST',
+        headers: { 'Authorization': `Token ${t}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.detail || 'Unable to finish quiz.'); return; }
+      await loadSummary();
+    }
+
+    async function showJoinedSummary(code) {
+      const t = await ensureToken();
+      if (!t || !code) return;
+      const res = await fetch(`/api/quizzes/joined-summary/${code}/`, {
+        headers: { 'Authorization': `Token ${t}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.detail || 'Unable to load attempt summary.'); return; }
+
+      document.getElementById('joined-title').textContent = data.title || 'Quiz Attempt';
+      document.getElementById('joined-subtitle').textContent = `Code: ${data.code} | Submitted: ${formatMumbaiTime(data.submitted_at)}`;
+      document.getElementById('joined-score').textContent = `Score: ${data.score}/${data.total_points}`;
+      document.getElementById('joined-percentage').textContent = `Percentage: ${data.percentage}%`;
+      document.getElementById('joined-attempts').textContent = `Attempts: ${data.attempt_count ?? 1}`;
+      document.getElementById('joined-correct').textContent = `Correct: ${data.correct_answers}`;
+      document.getElementById('joined-wrong').textContent = `Wrong: ${data.wrong_answers}`;
+      const modal = document.getElementById('joined-modal');
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    function renderList(id, items, type) {
+      const el = document.getElementById(id);
+      el.innerHTML = '';
+      if (!items.length) { el.innerHTML = '<li class="muted">No data yet.</li>'; return; }
+
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'item-card';
+        if (type === 'hosted') {
+          const statusClass = item.is_active ? 'active' : 'finished';
+          li.innerHTML = `
+            <div class="item-row">
+              <strong>${item.title}</strong>
+              <span class="status-tag ${statusClass}">${item.is_active ? 'Active' : 'Finished'}</span>
+            </div>
+            <div class="stat-line">Code: ${item.code} | Submits: ${item.submitted_count ?? 0} | Attempts: ${item.allow_multiple_attempts ? 'Multiple' : 'One time'} | Created: ${formatMumbaiTime(item.created_at)}</div>
+            <div class="inline-actions">
+              <a class="tiny-btn" href="/host-results/?code=${item.code}">View Results</a>
+              <button class="tiny-btn stop js-finish-btn" type="button" data-code="${item.code}" ${item.is_active ? '' : 'disabled'}>${item.is_active ? 'Finish' : 'Finished'}</button>
+            </div>
+          `;
+        } else {
+          li.classList.add('clickable');
+          li.dataset.code = item.code;
+          li.innerHTML = `
+            <div class="item-row"><strong>${item.title}</strong><span class="status-tag">${item.percentage ?? 0}%</span></div>
+            <div class="stat-line">Code: ${item.code} | Score: ${item.score}/${item.total_points} | Attempts: ${item.attempt_count ?? 1} | Submitted: ${formatMumbaiTime(item.submitted_at)}</div>
+            <div class="muted" style="margin-top:6px;">Click to view full attempt details</div>
+          `;
+        }
+        el.appendChild(li);
+      });
+    }
+
+    async function loadUser() {
+      const t = await ensureToken();
+      if (!t) return;
+      const res = await fetch('/api/auth/me/', { headers: { 'Authorization': `Token ${t}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+      document.getElementById('username').textContent = data.username || 'User';
+      document.getElementById('avatar').src = data.profile_photo || fallbackAvatar;
+    }
+
+    async function uploadProfilePhoto() {
+      const t = await ensureToken();
+      if (!t) return;
+      const file = document.getElementById('profile-photo-input').files[0];
+      if (!file) { alert('Choose an image first.'); return; }
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const res = await fetch('/api/auth/upload-profile-photo/', {
+        method: 'POST', headers: { 'Authorization': `Token ${t}` }, body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.detail || 'Unable to upload profile photo.'); return; }
+      document.getElementById('avatar').src = data.profile_photo || fallbackAvatar;
+    }
+
+    async function loadSummary() {
+      const t = await ensureToken();
+      if (!t) return;
+      const res = await fetch('/api/quizzes/dashboard-summary/', { headers: { 'Authorization': `Token ${t}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        renderList('recent-hosted', [], 'hosted');
+        renderList('recent-joined', [], 'joined');
+        return;
+      }
+      renderList('recent-hosted', data.recent_hosted || [], 'hosted');
+      renderList('recent-joined', data.recent_joined || [], 'joined');
+    }
+
+    document.getElementById('upload-photo-btn').addEventListener('click', uploadProfilePhoto);
+    document.getElementById('recent-hosted').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.js-finish-btn');
+      if (!btn) return;
+      const code = btn.dataset.code || '';
+      await finishHostedQuiz(code);
+    });
+    document.getElementById('recent-joined').addEventListener('click', async (e) => {
+      const card = e.target.closest('.item-card.clickable');
+      if (!card) return;
+      const code = card.dataset.code || '';
+      await showJoinedSummary(code);
+    });
+    document.getElementById('joined-close-btn').addEventListener('click', () => {
+      const modal = document.getElementById('joined-modal');
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+    });
+    document.getElementById('joined-modal').addEventListener('click', (e) => {
+      if (e.target.id !== 'joined-modal') return;
+      e.target.classList.remove('open');
+      e.target.setAttribute('aria-hidden', 'true');
+    });
+    document.getElementById('logout-top-btn').addEventListener('click', async () => {
+      localStorage.removeItem('auth_token');
+      token = null;
+      await fetch('/accounts/logout/', {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '',
+        },
+      }).catch(() => {});
+      window.location.href = '/';
+    });
+    window.addEventListener('pageshow', guardAuthOnRestore);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') guardAuthOnRestore();
+    });
+    loadUser();
+    loadSummary();
+  </script>
+</body>
+</html>

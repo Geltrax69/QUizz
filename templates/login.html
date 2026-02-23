@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login</title>
+  <style>
+    :root { --bg:#e8e2d4; --panel:#efe8d9; --ink:#171717; --line:#202020; --accent:#ef5b63; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font-family:"Space Grotesk","Trebuchet MS",sans-serif; background:radial-gradient(circle at 20% 20%, #f1ebde 0%, var(--bg) 48%, #ddd4c2 100%); display:flex; justify-content:center; align-items:center; padding:20px; }
+    .card { width:min(540px,100%); border:2px solid var(--line); background:var(--panel); box-shadow:6px 6px 0 #00000020; }
+    .head { border-bottom:2px solid var(--line); padding:14px 18px; display:flex; justify-content:space-between; align-items:center; }
+    .head a { color:var(--ink); text-decoration:none; font-weight:700; }
+    .body { padding:20px; }
+    h1 { margin:0 0 14px; }
+    label { display:block; margin:10px 0 6px; font-weight:700; }
+    input { width:100%; border:2px solid var(--line); background:#f8f3e8; padding:10px; font:inherit; }
+    .actions { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+    button, .google-btn { border:2px solid var(--line); padding:10px 14px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-block; }
+    .primary { background:var(--accent); color:#fff; }
+    .google-btn { background:#f6f0e4; color:#171717; display:inline-flex; align-items:center; gap:8px; }
+    .google-icon { width:18px; height:18px; display:inline-block; }
+    pre { border:2px solid var(--line); background:#f8f3e8; padding:10px; margin-top:12px; white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+  <section class="card">
+    <div class="head">
+      <strong>QUizz</strong>
+      <a href="/">Home</a>
+    </div>
+    <div class="body">
+      <h1>Login</h1>
+      <label>Username</label>
+      <input id="username" type="text" />
+      <label>Password</label>
+      <input id="password" type="password" />
+      <div class="actions">
+        <button class="primary" id="login-btn">Login</button>
+        <a class="google-btn" href="/accounts/google/login/">
+          <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.4l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4A9.6 9.6 0 0 0 2.4 12 9.6 9.6 0 0 0 12 21.6c5.5 0 9.2-3.9 9.2-9.3 0-.6-.1-1.2-.2-1.7H12z"/>
+            <path fill="#4285F4" d="M2.4 7.9l3.2 2.3C6.5 8 9 6 12 6c1.9 0 3.2.8 3.9 1.4l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.6 5.5z"/>
+            <path fill="#FBBC05" d="M12 21.6c2.5 0 4.7-.8 6.3-2.3l-2.9-2.4c-.8.5-1.9.9-3.4.9-3.8 0-5.2-2.6-5.4-3.9L3.4 16c1.6 3.3 4.9 5.6 8.6 5.6z"/>
+            <path fill="#34A853" d="M2.4 12c0 1.5.4 2.9 1 4l3.2-2.1c-.2-.5-.4-1.1-.4-1.9 0-.7.1-1.4.4-1.9L3.4 7.9c-.6 1.2-1 2.6-1 4.1z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </a>
+        <button id="logout-btn" type="button" style="display:none;">Logout</button>
+      </div>
+      <pre id="output">Ready</pre>
+    </div>
+  </section>
+
+  <script>
+    const out = document.getElementById('output');
+    const logoutBtn = document.getElementById('logout-btn');
+
+    async function checkAlreadyLoggedIn() {
+      const localToken = localStorage.getItem('auth_token');
+      if (localToken) {
+        window.location.href = '/dashboard/';
+        return;
+      }
+
+      // If user has Google/session login, get API token and continue.
+      const res = await fetch('/api/auth/session-token/');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) {
+        localStorage.setItem('auth_token', data.token);
+        window.location.href = '/dashboard/';
+        return;
+      }
+
+      // Not logged in: keep logout hidden on login page.
+      logoutBtn.style.display = 'none';
+    }
+
+    document.getElementById('login-btn').addEventListener('click', async () => {
+      const payload = {
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value,
+      };
+      const res = await fetch('/api/auth/login/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      out.textContent = JSON.stringify({ status: res.status, data }, null, 2);
+
+      if (res.ok && data.token) {
+        localStorage.setItem('auth_token', data.token);
+        window.location.href = '/dashboard/';
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      localStorage.removeItem('auth_token');
+      await fetch('/accounts/logout/', { method: 'POST', headers: { 'X-CSRFToken': (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '' } }).catch(() => {});
+      out.textContent = 'Token cleared.';
+      logoutBtn.style.display = 'none';
+    });
+
+    checkAlreadyLoggedIn();
+  </script>
+</body>
+</html>

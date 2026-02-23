@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join Quiz</title>
+  <style>
+    :root { --bg:#e8e2d4; --panel:#efe8d9; --ink:#171717; --line:#202020; --accent:#ef5b63; }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;font-family:"Space Grotesk","Trebuchet MS",sans-serif;background:radial-gradient(circle at 20% 20%,#f1ebde 0%,var(--bg) 48%,#ddd4c2 100%);display:flex;align-items:center;justify-content:center;padding:20px}
+    .card{width:min(620px,100%);border:2px solid var(--line);background:var(--panel);box-shadow:6px 6px 0 #00000020}
+    .head{border-bottom:2px solid var(--line);padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+    .head a{text-decoration:none;color:var(--ink);font-weight:700}
+    .body{padding:20px}
+    label{display:block;font-weight:700;margin-bottom:6px}
+    input{width:100%;border:2px solid var(--line);padding:10px;background:#f8f3e8}
+    button{margin-top:12px;border:2px solid var(--line);padding:10px 14px;font-weight:700;background:var(--accent);color:#fff;cursor:pointer}
+  </style>
+</head>
+<body>
+  <section class="card">
+    <div class="head"><strong>Join Quiz</strong><a href="/dashboard/">Dashboard</a></div>
+    <div class="body">
+      <label>Enter 6-digit code</label>
+      <input id="quiz-code" maxlength="6" placeholder="123456" />
+      <button id="join-btn" type="button">Open Quiz</button>
+    </div>
+  </section>
+
+  <script>
+    document.getElementById('join-btn').addEventListener('click', () => {
+      const token = localStorage.getItem('auth_token');
+      if (!token) { alert('Please login first.'); return; }
+      const code = document.getElementById('quiz-code').value.trim();
+      if (code.length !== 6) { alert('Enter a valid 6-digit code.'); return; }
+      window.location.href = `/take-quiz/?code=${code}`;
+    });
+  </script>
+</body>
+</html>

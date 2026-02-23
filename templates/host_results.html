@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host Results</title>
+  <style>
+    :root { --bg:#e8e2d4; --panel:#efe8d9; --ink:#171717; --line:#202020; --accent:#ef5b63; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Space Grotesk","Trebuchet MS",sans-serif;background:radial-gradient(circle at 20% 20%,#f1ebde 0%,var(--bg) 48%,#ddd4c2 100%);padding:24px}
+    .shell{width:min(1080px,100%);margin:0 auto;border:2px solid var(--line);background:var(--panel);box-shadow:6px 6px 0 #00000020}
+    .head{border-bottom:2px solid var(--line);padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+    .head a{text-decoration:none;color:var(--ink);font-weight:700;border:2px solid var(--line);padding:8px 10px;background:#f6f0e4}
+    .body{padding:16px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    input{border:2px solid var(--line);padding:10px;background:#fff;width:220px}
+    button{border:2px solid var(--line);padding:10px 12px;cursor:pointer;font-weight:700}
+    .primary{background:var(--accent);color:#fff}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .leader-wrap{border:2px solid var(--line);background:#f6f0e4;padding:12px;margin-bottom:12px}
+    .leader-title{margin:0 0 10px}
+    .podium{display:flex;align-items:flex-end;justify-content:center;gap:12px;min-height:190px;margin-bottom:12px}
+    .podium-slot{width:120px;text-align:center}
+    .podium-name{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .podium-score{font-size:12px;color:#555;margin-top:2px}
+    .podium-bar{border:2px solid var(--line);background:#d8d1c1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-weight:800}
+    .podium-first .podium-bar{background:#ef5b63;color:#fff}
+    .podium-second .podium-bar{background:#f0a85f}
+    .podium-third .podium-bar{background:#78a8d8}
+    .bars{display:flex;align-items:flex-end;gap:10px;overflow-x:auto;padding-bottom:4px}
+    .bar-item{min-width:70px;text-align:center}
+    .bar-rect{width:100%;border:2px solid var(--line);background:#8bc0ff}
+    .bar-label{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .bar-val{font-size:12px;color:#555}
+    table{width:100%;border-collapse:collapse;background:#f6f0e4}
+    th,td{border:2px solid var(--line);padding:8px;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="head">
+      <strong>Host Results</strong>
+      <div style="display:flex;gap:8px;"><a href="/dashboard/">Dashboard</a><a href="/host-quiz/">Host Quiz</a></div>
+    </div>
+    <div class="body">
+      <div class="controls">
+        <input id="code" maxlength="6" placeholder="Quiz code" />
+        <button id="load">Load Results</button>
+        <button class="primary" id="finish-quiz" type="button">Finish Quiz</button>
+      </div>
+      <p id="meta"></p>
+      <section class="leader-wrap">
+        <h3 class="leader-title">Leaderboard</h3>
+        <div id="podium" class="podium"></div>
+        <div id="bar-graph" class="bars"></div>
+      </section>
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Participant</th>
+            <th>Score</th>
+            <th>Total Points</th>
+            <th>Total Questions</th>
+            <th>Percentage</th>
+            <th>Submitted At</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    const token = localStorage.getItem('auth_token');
+    if (!token) { alert('Please login first.'); window.location.href = '/login/'; }
+
+    const params = new URLSearchParams(window.location.search);
+    const presetCode = (params.get('code') || '').trim();
+    const lastCode = localStorage.getItem('latest_host_quiz_code') || '';
+    if (presetCode) {
+      document.getElementById('code').value = presetCode;
+    } else if (lastCode.length === 6) {
+      document.getElementById('code').value = lastCode;
+    }
+
+    function formatMumbaiTime(isoValue) {
+      if (!isoValue) return '-';
+      const date = new Date(isoValue);
+      if (Number.isNaN(date.getTime())) return isoValue;
+      return new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:true }).format(date);
+    }
+
+    function sortByRank(results) {
+      return [...results].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if ((b.percentage || 0) !== (a.percentage || 0)) return (b.percentage || 0) - (a.percentage || 0);
+        return new Date(a.submitted_at) - new Date(b.submitted_at);
+      });
+    }
+
+    function renderPodium(sortedResults) {
+      const el = document.getElementById('podium');
+      el.innerHTML = '';
+      if (!sortedResults.length) { el.innerHTML = '<div class="podium-slot"><div class="podium-name">No attempts yet</div></div>'; return; }
+
+      const first = sortedResults[0] || null;
+      const second = sortedResults[1] || null;
+      const third = sortedResults[2] || null;
+      const maxScore = Math.max(...sortedResults.map((x) => x.score), 1);
+
+      function slotHtml(item, rankClass, fallbackLabel) {
+        if (!item) return `<div class="podium-slot"><div class="podium-name">${fallbackLabel}</div></div>`;
+        const h = Math.max(60, Math.round((item.score / maxScore) * 150));
+        return `
+          <div class="podium-slot ${rankClass}">
+            <div class="podium-name">${item.participant}</div>
+            <div class="podium-score">${item.score}/${item.total_points} (${item.percentage}%)</div>
+            <div class="podium-bar" style="height:${h}px">${rankClass === 'podium-first' ? '1' : rankClass === 'podium-second' ? '2' : '3'}</div>
+          </div>
+        `;
+      }
+
+      // Required layout: top in center, 2nd left, 3rd right.
+      el.innerHTML = `${slotHtml(second, 'podium-second', '2nd')}${slotHtml(first, 'podium-first', '1st')}${slotHtml(third, 'podium-third', '3rd')}`;
+    }
+
+    function renderBarGraph(sortedResults) {
+      const el = document.getElementById('bar-graph');
+      el.innerHTML = '';
+      if (!sortedResults.length) return;
+      const maxScore = Math.max(...sortedResults.map((x) => x.score), 1);
+      sortedResults.forEach((item, idx) => {
+        const h = Math.max(40, Math.round((item.score / maxScore) * 140));
+        const bar = document.createElement('div');
+        bar.className = 'bar-item';
+        bar.innerHTML = `
+          <div class="bar-rect" style="height:${h}px"></div>
+          <div class="bar-label">#${idx + 1} ${item.participant}</div>
+          <div class="bar-val">${item.score}/${item.total_points}</div>
+        `;
+        el.appendChild(bar);
+      });
+    }
+
+    async function loadResults() {
+      const code = document.getElementById('code').value.trim();
+      if (code.length !== 6) { alert('Enter a valid 6-digit code.'); return; }
+
+      const res = await fetch(`/api/quizzes/host-results/${code}/`, { headers: { 'Authorization': `Token ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.detail || 'Unable to load results.'); return; }
+
+      const state = data.is_active ? 'Active' : 'Finished';
+      document.getElementById('meta').textContent = `${data.title} | Code: ${data.code} | Status: ${state} | Attended: ${data.attended_count}`;
+      const finishBtn = document.getElementById('finish-quiz');
+      finishBtn.disabled = !data.is_active;
+      finishBtn.textContent = data.is_active ? 'Finish Quiz' : 'Already Finished';
+      localStorage.setItem('latest_host_quiz_code', data.code);
+
+      const ranked = sortByRank(data.results || []);
+      renderPodium(ranked);
+      renderBarGraph(ranked);
+
+      const rows = document.getElementById('rows');
+      rows.innerHTML = '';
+      ranked.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>#${idx + 1}</td><td>${item.participant}</td><td>${item.score}</td><td>${item.total_points}</td><td>${item.total_questions}</td><td>${item.percentage}%</td><td>${formatMumbaiTime(item.submitted_at)}</td>`;
+        rows.appendChild(tr);
+      });
+    }
+
+    document.getElementById('load').addEventListener('click', loadResults);
+
+    document.getElementById('finish-quiz').addEventListener('click', async () => {
+      const code = document.getElementById('code').value.trim();
+      if (code.length !== 6) { alert('Enter a valid 6-digit code first.'); return; }
+      if (document.getElementById('finish-quiz').disabled) { alert('This quiz is already finished.'); return; }
+
+      const res = await fetch(`/api/quizzes/finish/${code}/`, { method: 'POST', headers: { 'Authorization': `Token ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.detail || 'Unable to finish quiz.'); return; }
+
+      alert('Quiz finished. New participants cannot access it now.');
+      await loadResults();
+    });
+
+    if (presetCode || (lastCode && lastCode.length === 6)) loadResults();
+  </script>
+</body>
+</html>

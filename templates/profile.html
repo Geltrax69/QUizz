@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 18px; }
+    button, a { margin-top: 12px; padding: 10px 14px; }
+    pre { background: #f7f7f7; padding: 12px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Profile</h1>
+    <a href="/">Home</a>
+    <a href="/login/">Login</a>
+    <button id="logout-btn" type="button">Logout</button>
+    <pre id="output">Loading profile...</pre>
+  </div>
+
+  <script>
+    const out = document.getElementById('output');
+
+    async function loadProfile() {
+      const token = localStorage.getItem('auth_token');
+      if (!token) {
+        out.textContent = 'No token found. Please login first.';
+        return;
+      }
+
+      const res = await fetch('/api/auth/me/', {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Token ${token}`,
+        },
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        localStorage.removeItem('auth_token');
+        out.textContent = 'Session expired. Please login again.';
+        return;
+      }
+
+      out.textContent = JSON.stringify({ status: res.status, data }, null, 2);
+    }
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      localStorage.removeItem('auth_token');
+      window.location.href = '/login/';
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Take Quiz</title>
+  <style>
+    :root { --bg:#e8e2d4; --panel:#efe8d9; --ink:#171717; --line:#202020; --accent:#ef5b63; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Space Grotesk","Trebuchet MS",sans-serif; color:var(--ink); background:radial-gradient(circle at 20% 20%, #f1ebde 0%, var(--bg) 48%, #ddd4c2 100%); padding:24px; user-select:none; }
+    .shell { width:min(1060px,100%); margin:0 auto; border:2px solid var(--line); background:var(--panel); box-shadow:6px 6px 0 #00000020; }
+    .head { border-bottom:2px solid var(--line); padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .head a { text-decoration:none; color:var(--ink); border:2px solid var(--line); padding:8px 10px; background:#f6f0e4; font-weight:700; }
+    .body { padding:14px; }
+    .qcard { border:2px solid var(--line); background:#f6f0e4; padding:12px; margin-bottom:10px; }
+    .btn { border:2px solid var(--line); padding:10px 12px; font-weight:700; cursor:pointer; background:var(--accent); color:#fff; }
+    .closed { background:#fff4f4; border:2px solid #c74343; color:#8b0000; padding:10px; margin-bottom:10px; display:none; }
+    .warn { background:#fff8df; border:2px solid #d6b65d; color:#5e4a00; padding:10px; margin-bottom:10px; display:none; }
+    .info { background:#eef5ff; border:2px solid #6d8fbe; color:#163962; padding:10px; margin-bottom:10px; display:none; }
+    .done-modal {
+      position: fixed;
+      inset: 0;
+      background: #0000004d;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .done-modal.open { display: flex; }
+    .done-card {
+      width: min(460px, 100%);
+      border: 2px solid var(--line);
+      background: #f8f3e8;
+      box-shadow: 8px 8px 0 #00000020;
+      padding: 16px;
+    }
+    .done-card h3 { margin: 0 0 8px; }
+    .done-card p { margin: 6px 0; }
+    .score-line { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="head">
+      <h2 id="quiz-title" style="margin:0;">Loading quiz...</h2>
+      <a href="/dashboard/">Dashboard</a>
+    </div>
+    <div class="body">
+      <div id="warning-msg" class="warn"></div>
+      <div id="attempt-msg" class="info"></div>
+      <div id="closed-msg" class="closed"></div>
+      <div id="quiz-container"></div>
+      <button class="btn" id="submit-btn" type="button">Submit Quiz</button>
+    </div>
+  </main>
+  <section class="done-modal" id="done-modal" aria-hidden="true">
+    <div class="done-card">
+      <h3 id="done-title">Thank you!</h3>
+      <p id="done-message">Your response has been submitted.</p>
+      <p class="score-line" id="done-score"></p>
+      <p id="done-redirect">Redirecting to dashboard in 3 seconds...</p>
+    </div>
+  </section>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('code') || '').trim();
+    const token = localStorage.getItem('auth_token');
+    const quizContainer = document.getElementById('quiz-container');
+    const submitBtn = document.getElementById('submit-btn');
+    const closedMsg = document.getElementById('closed-msg');
+    const warningMsg = document.getElementById('warning-msg');
+    const attemptMsg = document.getElementById('attempt-msg');
+    const doneModal = document.getElementById('done-modal');
+    const doneTitle = document.getElementById('done-title');
+    const doneMessage = document.getElementById('done-message');
+    const doneScore = document.getElementById('done-score');
+    let redirectTimer = null;
+
+    let loadedQuiz = null;
+    let hasSubmitted = false;
+    let isLocked = false;
+    let statusTimer = null;
+    let violations = 0;
+    const MAX_VIOLATIONS = 2;
+
+    if (!token) { alert('Please login first.'); window.location.href = '/login/'; }
+
+    async function requestFullscreenMode() {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch (_err) { showWarning('Please allow fullscreen mode for this quiz.'); }
+    }
+
+    function showWarning(message) { warningMsg.style.display = 'block'; warningMsg.textContent = message; }
+    function clearWarning() { warningMsg.style.display = 'none'; warningMsg.textContent = ''; }
+    function showDonePopup({ title, message, scoreText = '' }) {
+      doneTitle.textContent = title;
+      doneMessage.textContent = message;
+      doneScore.textContent = scoreText;
+      doneModal.classList.add('open');
+      doneModal.setAttribute('aria-hidden', 'false');
+      clearTimeout(redirectTimer);
+      redirectTimer = setTimeout(() => { window.location.href = '/dashboard/'; }, 3000);
+    }
+
+    function collectAnswers() {
+      if (!loadedQuiz) return [];
+      return loadedQuiz.questions.map((question) => {
+        const selected = [...document.querySelectorAll(`input[name="q-${question.id}"]:checked`)].map((el) => Number(el.value));
+        return { question_id: question.id, selected_option_ids: selected };
+      });
+    }
+
+    function lockQuizUI(message) {
+      isLocked = true;
+      submitBtn.disabled = true;
+      document.querySelectorAll('#quiz-container input').forEach((el) => { el.disabled = true; });
+      closedMsg.style.display = 'block';
+      closedMsg.textContent = message;
+      clearInterval(statusTimer);
+    }
+
+    async function submitAnswers(autoClosed = false) {
+      if (!loadedQuiz || hasSubmitted) return;
+      const answers = collectAnswers();
+      const res = await fetch('/api/quizzes/submit/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Token ${token}` },
+        body: JSON.stringify({ code, answers }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      hasSubmitted = res.ok;
+      if (!res.ok) {
+        showWarning(data.detail || data.message || 'Unable to submit quiz.');
+        return;
+      }
+      const scoreText = `Score: ${data.score ?? 0}/${data.total_points ?? 0} (${data.percentage ?? 0}%)`;
+      if (autoClosed) {
+        showDonePopup({
+          title: 'Quiz Submitted',
+          message: 'Quiz was auto-submitted because host finished or a security rule triggered.',
+          scoreText,
+        });
+      } else {
+        showDonePopup({
+          title: 'Thank you!',
+          message: 'Your quiz has been submitted successfully.',
+          scoreText,
+        });
+      }
+    }
+
+    async function handleViolation(reason) {
+      if (isLocked || hasSubmitted) return;
+      violations += 1;
+      const left = MAX_VIOLATIONS - violations;
+      if (left > 0) {
+        showWarning(`${reason}. Warning ${violations}/${MAX_VIOLATIONS}.`);
+      } else {
+        await submitAnswers(true);
+        lockQuizUI('Quiz closed due to security violations. Your answers were auto-saved.');
+      }
+    }
+
+    async function checkQuizStatus() {
+      if (!code || isLocked) return;
+      const res = await fetch(`/api/quizzes/status/${code}/`, { headers: { 'Authorization': `Token ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+      if (!data.is_active) {
+        clearInterval(statusTimer);
+        await submitAnswers(true);
+        lockQuizUI('Host finished the quiz. Quiz is closed now.');
+      }
+    }
+
+    async function loadQuiz() {
+      if (!code) { showWarning('Quiz code is missing.'); return; }
+      const res = await fetch(`/api/quizzes/take/${code}/`, { headers: { 'Authorization': `Token ${token}` } });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const msg = data.detail || 'Unable to open quiz.';
+        showWarning(msg);
+        if (res.status === 403) lockQuizUI(msg);
+        return;
+      }
+
+      loadedQuiz = data;
+      document.getElementById('quiz-title').textContent = data.title;
+      if (data.allow_multiple_attempts) {
+        attemptMsg.style.display = 'block';
+        attemptMsg.textContent = `Retake allowed. You have attempted this quiz ${data.attempt_count || 0} time(s). Best score is kept.`;
+      }
+
+      data.questions.forEach((question, qIndex) => {
+        const card = document.createElement('div');
+        card.className = 'qcard';
+
+        let imageHtml = '';
+        if (question.image_url) imageHtml = `<img src="${question.image_url}" alt="question image" style="max-width:220px;display:block;margin:8px 0;pointer-events:none;border:2px solid var(--line);" />`;
+
+        const optionsHtml = question.options.map((option) => {
+          const inputType = question.question_type === 'multiple' ? 'checkbox' : 'radio';
+          const name = `q-${question.id}`;
+          return `<label style="display:block;margin:6px 0;"><input type="${inputType}" name="${name}" value="${option.id}" /> ${option.text}</label>`;
+        }).join('');
+
+        card.innerHTML = `<h3 style="margin:0 0 8px;">Q${qIndex + 1}. ${question.text} (${question.points} point${question.points > 1 ? 's' : ''})</h3>${imageHtml}<div>${optionsHtml}</div>`;
+        quizContainer.appendChild(card);
+      });
+
+      statusTimer = setInterval(checkQuizStatus, 5000);
+      await requestFullscreenMode();
+    }
+
+    submitBtn.addEventListener('click', async () => {
+      if (isLocked) return;
+      await submitAnswers(false);
+      clearWarning();
+    });
+
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('copy', (e) => e.preventDefault());
+    document.addEventListener('cut', (e) => e.preventDefault());
+    document.addEventListener('paste', (e) => e.preventDefault());
+    document.addEventListener('dragstart', (e) => e.preventDefault());
+
+    document.addEventListener('keydown', async (e) => {
+      const key = e.key.toLowerCase();
+      if (
+        e.key === 'F11' ||
+        (e.ctrlKey && ['c', 'x', 'v', 'a', 'u', 'p', 's'].includes(key)) ||
+        (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+        key === 'printscreen'
+      ) {
+        e.preventDefault();
+        await handleViolation('Restricted keyboard shortcut detected');
+      }
+    });
+
+    document.addEventListener('visibilitychange', async () => { if (document.hidden) await handleViolation('Tab/window switch detected'); });
+    window.addEventListener('blur', async () => { await handleViolation('Window focus lost'); });
+
+    document.addEventListener('fullscreenchange', async () => {
+      if (!document.fullscreenElement && !isLocked && !hasSubmitted) await handleViolation('Fullscreen exited');
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if (!hasSubmitted && !isLocked) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    loadQuiz();
+  </script>
+</body>
+</html>

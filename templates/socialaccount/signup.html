@@ -1,0 +1,45 @@
+{% load i18n %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Completing Google Sign In</title>
+  <style>
+    body { font-family: Arial, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; background:#f4f0e7; }
+    .box { border:2px solid #222; padding:18px; background:#fff; width:min(460px,100% - 32px); }
+    .muted { color:#555; font-size:14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2 style="margin-top:0;">Completing Sign In</h2>
+    <p class="muted">Please wait, we are creating your account automatically.</p>
+
+    <form id="social-signup-form" method="post" action="{% url 'socialaccount_signup' %}">
+      {% csrf_token %}
+      {% for field in form %}
+        {{ field.as_hidden }}
+      {% endfor %}
+      <button id="submit-btn" type="submit" style="display:none;">Continue</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('social-signup-form');
+      const emailInput = form.querySelector('input[name="email"]');
+      const usernameInput = form.querySelector('input[name="username"]');
+
+      if (emailInput && usernameInput && !usernameInput.value) {
+        const email = (emailInput.value || '').trim().toLowerCase();
+        const local = email.includes('@') ? email.split('@')[0] : 'user';
+        const cleaned = local.replace(/[^a-z0-9._-]/g, '') || 'user';
+        usernameInput.value = cleaned;
+      }
+
+      form.submit();
+    })();
+  </script>
+</body>
+</html>

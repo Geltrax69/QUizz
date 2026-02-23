@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUizz Home</title>
+  <style>
+    :root {
+      --bg: #e8e2d4;
+      --panel: #efe8d9;
+      --ink: #171717;
+      --line: #202020;
+      --accent: #ef5b63;
+      --accent-ink: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Space Grotesk", "Trebuchet MS", sans-serif;
+      color: var(--ink);
+      background: radial-gradient(circle at 20% 20%, #f1ebde 0%, var(--bg) 48%, #ddd4c2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .shell {
+      width: min(920px, 100%);
+      border: 2px solid var(--line);
+      background: var(--panel);
+      box-shadow: 6px 6px 0 #00000020;
+    }
+    .topbar {
+      border-bottom: 2px solid var(--line);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .logo { font-weight: 800; letter-spacing: 1px; font-size: 22px; }
+    .nav { display: flex; gap: 10px; flex-wrap: wrap; }
+    .nav a {
+      border: 2px solid var(--line);
+      padding: 8px 12px;
+      text-decoration: none;
+      color: var(--ink);
+      background: #f5efe3;
+      font-weight: 600;
+    }
+    .hero { padding: 34px 22px; text-align: center; }
+    .hero h1 { margin: 0 0 10px; font-size: clamp(28px, 4vw, 44px); }
+    .hero p { margin: 0 0 24px; }
+    .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      border: 2px solid var(--line);
+      padding: 12px 20px;
+      text-decoration: none;
+      font-weight: 700;
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn.alt { background: #f5efe3; color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="topbar">
+      <div class="logo">QUizz</div>
+      <nav class="nav">
+        <a href="/login/">Login</a>
+        <a href="/signup/">Signup</a>
+        <a href="/dashboard/">Dashboard</a>
+      </nav>
+    </div>
+    <section class="hero">
+      <h1>Build And Run Live Quizzes</h1>
+      <p>Create, host, join, and monitor results with secure quiz flow.</p>
+      <div class="actions">
+        <a class="btn" href="/signup/">Get Started</a>
+        <a class="btn alt" href="/login/">I Already Have Account</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

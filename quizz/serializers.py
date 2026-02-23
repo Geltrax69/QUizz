@@ -95,7 +95,17 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = QuizAttempt
-        fields = ["participant", "score", "total_questions", "total_points", "percentage", "submitted_at"]
+        fields = [
+            "participant",
+            "score",
+            "total_questions",
+            "total_points",
+            "percentage",
+            "attempt_count",
+            "caught_violation",
+            "violation_reason",
+            "submitted_at",
+        ]
 
     def get_percentage(self, obj):
         if obj.total_points == 0:

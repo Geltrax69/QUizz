@@ -443,6 +443,8 @@ Rules:
                         "title": attempt.quiz.title,
                         "code": attempt.quiz.code,
                         "attempt_count": attempt.attempt_count,
+                        "caught_violation": attempt.caught_violation,
+                        "violation_reason": attempt.violation_reason,
                         "score": attempt.score,
                         "total_questions": attempt.total_questions,
                         "total_points": attempt.total_points,
@@ -476,6 +478,8 @@ Rules:
                 "code": attempt.quiz.code,
                 "is_active": attempt.quiz.is_active,
                 "attempt_count": attempt.attempt_count,
+                "caught_violation": attempt.caught_violation,
+                "violation_reason": attempt.violation_reason,
                 "score": attempt.score,
                 "total_points": attempt.total_points,
                 "total_questions": attempt.total_questions,
@@ -528,6 +532,8 @@ Rules:
     def submit_quiz(self, request):
         code = request.data.get("code", "").strip()
         answers = request.data.get("answers", [])
+        violation_event = bool(request.data.get("violation_event", False))
+        violation_reason = (request.data.get("violation_reason") or "").strip()
 
         quiz = Quiz.objects.prefetch_related("questions__options").filter(code=code).first()
         if not quiz:
@@ -584,13 +590,17 @@ Rules:
         # For multiple-attempt quizzes, keep user's best attempt only.
         if quiz.allow_multiple_attempts and had_previous_answers and previous_score >= score:
             attempt.attempt_count = new_attempt_count
-            attempt.save(update_fields=["attempt_count", "submitted_at"])
+            attempt.caught_violation = violation_event
+            attempt.violation_reason = violation_reason if violation_event else ""
+            attempt.save(update_fields=["attempt_count", "caught_violation", "violation_reason", "submitted_at"])
             previous_percentage = round((previous_score / previous_total_points) * 100, 2) if previous_total_points else 0
             return Response(
                 {
                     "message": "Quiz submitted. Best score retained.",
                     "quiz_is_active": quiz.is_active,
                     "attempt_count": attempt.attempt_count,
+                    "caught_violation": attempt.caught_violation,
+                    "violation_reason": attempt.violation_reason,
                     "score": previous_score,
                     "total_questions": previous_total_questions,
                     "total_points": previous_total_points,
@@ -611,6 +621,8 @@ Rules:
             )
 
         attempt.attempt_count = new_attempt_count
+        attempt.caught_violation = violation_event
+        attempt.violation_reason = violation_reason if violation_event else ""
         attempt.score = score
         attempt.total_questions = total_questions
         attempt.total_points = total_points
@@ -623,6 +635,8 @@ Rules:
                 "message": "Quiz submitted",
                 "quiz_is_active": quiz.is_active,
                 "attempt_count": attempt.attempt_count,
+                "caught_violation": attempt.caught_violation,
+                "violation_reason": attempt.violation_reason,
                 "score": score,
                 "total_questions": total_questions,
                 "total_points": total_points,

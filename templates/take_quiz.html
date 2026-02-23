@@ -124,13 +124,13 @@
       clearInterval(statusTimer);
     }
 
-    async function submitAnswers(autoClosed = false) {
+    async function submitAnswers(autoClosed = false, violationEvent = false, violationReason = '') {
       if (!loadedQuiz || hasSubmitted) return;
       const answers = collectAnswers();
       const res = await fetch('/api/quizzes/submit/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Token ${token}` },
-        body: JSON.stringify({ code, answers }),
+        body: JSON.stringify({ code, answers, violation_event: violationEvent, violation_reason: violationReason }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -141,9 +141,16 @@
       }
       const scoreText = `Score: ${data.score ?? 0}/${data.total_points ?? 0} (${data.percentage ?? 0}%)`;
       if (autoClosed) {
+        if (violationEvent) {
+          localStorage.setItem('violation_notice', JSON.stringify({
+            code,
+            title: loadedQuiz?.title || 'Quiz',
+            reason: violationReason || 'Security rule violation',
+          }));
+        }
         showDonePopup({
           title: 'Quiz Submitted',
-          message: 'Quiz was auto-submitted because host finished or a security rule triggered.',
+          message: violationEvent ? 'You were caught breaking quiz rules. Submission was auto-saved.' : 'Quiz was auto-submitted because host finished.',
           scoreText,
         });
       } else {
@@ -162,7 +169,7 @@
       if (left > 0) {
         showWarning(`${reason}. Warning ${violations}/${MAX_VIOLATIONS}.`);
       } else {
-        await submitAnswers(true);
+        await submitAnswers(true, true, reason);
         lockQuizUI('Quiz closed due to security violations. Your answers were auto-saved.');
       }
     }
@@ -174,7 +181,7 @@
       if (!res.ok) return;
       if (!data.is_active) {
         clearInterval(statusTimer);
-        await submitAnswers(true);
+        await submitAnswers(true, false, 'Host finished the quiz');
         lockQuizUI('Host finished the quiz. Quiz is closed now.');
       }
     }

@@ -41,6 +41,8 @@
     .modal-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
     .metric { border:2px solid var(--line); background:#fff; padding:8px; font-weight:700; }
     .modal-close { margin-top:12px; }
+    .alert { border:2px solid #bd4f4f; background:#ffe7e7; color:#7a2323; padding:10px; margin-bottom:14px; font-weight:700; display:none; }
+    .vio-tag { display:inline-block; border:2px solid #bd4f4f; background:#ffe7e7; color:#7a2323; padding:2px 7px; font-size:11px; font-weight:800; margin-left:6px; text-transform:uppercase; }
   </style>
 </head>
 <body>
@@ -51,6 +53,7 @@
     </div>
 
     <div class="content">
+      <div id="violation-alert" class="alert"></div>
       <section class="panel">
         <div class="profile-wrap">
           <img id="avatar" class="avatar" alt="Profile Photo" src="" />
@@ -86,6 +89,7 @@
         <div class="metric" id="joined-score"></div>
         <div class="metric" id="joined-percentage"></div>
         <div class="metric" id="joined-attempts"></div>
+        <div class="metric" id="joined-violation"></div>
         <div class="metric" id="joined-correct"></div>
         <div class="metric" id="joined-wrong"></div>
       </div>
@@ -152,6 +156,7 @@
       document.getElementById('joined-score').textContent = `Score: ${data.score}/${data.total_points}`;
       document.getElementById('joined-percentage').textContent = `Percentage: ${data.percentage}%`;
       document.getElementById('joined-attempts').textContent = `Attempts: ${data.attempt_count ?? 1}`;
+      document.getElementById('joined-violation').textContent = data.caught_violation ? `Violation: Yes (${data.violation_reason || 'Rule break detected'})` : 'Violation: No';
       document.getElementById('joined-correct').textContent = `Correct: ${data.correct_answers}`;
       document.getElementById('joined-wrong').textContent = `Wrong: ${data.wrong_answers}`;
       const modal = document.getElementById('joined-modal');
@@ -183,9 +188,12 @@
         } else {
           li.classList.add('clickable');
           li.dataset.code = item.code;
+          const vioTag = item.caught_violation ? '<span class="vio-tag">Rule Violation</span>' : '';
+          const vioLine = item.caught_violation ? `<div class="muted" style="margin-top:4px;color:#7a2323;font-weight:700;">Caught: ${item.violation_reason || 'Security rule violation'}</div>` : '';
           li.innerHTML = `
-            <div class="item-row"><strong>${item.title}</strong><span class="status-tag">${item.percentage ?? 0}%</span></div>
+            <div class="item-row"><strong>${item.title} ${vioTag}</strong><span class="status-tag">${item.percentage ?? 0}%</span></div>
             <div class="stat-line">Code: ${item.code} | Score: ${item.score}/${item.total_points} | Attempts: ${item.attempt_count ?? 1} | Submitted: ${formatMumbaiTime(item.submitted_at)}</div>
+            ${vioLine}
             <div class="muted" style="margin-top:6px;">Click to view full attempt details</div>
           `;
         }
@@ -234,6 +242,17 @@
     }
 
     document.getElementById('upload-photo-btn').addEventListener('click', uploadProfilePhoto);
+    (function showViolationNotice() {
+      const raw = localStorage.getItem('violation_notice');
+      if (!raw) return;
+      let data = null;
+      try { data = JSON.parse(raw); } catch (_) {}
+      if (!data) return;
+      const alertEl = document.getElementById('violation-alert');
+      alertEl.style.display = 'block';
+      alertEl.textContent = `You were caught breaking quiz rules in "${data.title || 'Quiz'}" (Code: ${data.code || '-'}). ${data.reason || ''}`;
+      localStorage.removeItem('violation_notice');
+    })();
     document.getElementById('recent-hosted').addEventListener('click', async (e) => {
       const btn = e.target.closest('.js-finish-btn');
       if (!btn) return;

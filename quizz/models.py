@@ -64,6 +64,8 @@ class QuizAttempt(models.Model):
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="attempts")
     participant = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="quiz_attempts")
     attempt_count = models.PositiveIntegerField(default=0)
+    caught_violation = models.BooleanField(default=False)
+    violation_reason = models.CharField(max_length=255, blank=True, default="")
     score = models.PositiveIntegerField(default=0)
     total_questions = models.PositiveIntegerField(default=0)
     total_points = models.PositiveIntegerField(default=0)
